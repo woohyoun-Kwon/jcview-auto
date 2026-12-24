@@ -75,12 +75,22 @@ class RSSTests(unittest.TestCase):
         self.assertEqual(opener.call_count, 2)
         sleep.assert_called_once_with(2)
 
+    def test_verified_fallback_preserves_guid_and_public_link(self):
+        fallback = RSS.replace(b"jcview.com", p.TISTORY_HOST.encode())
+        opener = Mock(side_effect=[urllib.error.URLError(TimeoutError()),
+                                   urllib.error.URLError(TimeoutError()), io.BytesIO(fallback)])
+        self.assertEqual(p.fetch_rss(p.RSS_URL, opener, Mock()), POSTS)
+        self.assertEqual([c.args[0].full_url for c in opener.call_args_list],
+                         [p.RSS_URL, p.RSS_URL, p.FALLBACK_RSS_URL])
+
     def test_timeout_exhaustion(self):
         opener = Mock(side_effect=urllib.error.URLError(TimeoutError()))
         sleep = Mock()
         with self.assertRaisesRegex(p.PublishError, "RSS_FETCH_FAILED.*TIMEOUT"):
             p.fetch_rss(p.RSS_URL, opener, sleep)
         self.assertEqual(opener.call_count, 4)
+        self.assertEqual([c.args[0].full_url for c in opener.call_args_list],
+                         [p.RSS_URL, p.RSS_URL, p.FALLBACK_RSS_URL, p.FALLBACK_RSS_URL])
         self.assertEqual([c.args[0] for c in sleep.call_args_list], [2, 4, 8])
 
     def http(self, status, wait=None):
@@ -94,6 +104,11 @@ class RSSTests(unittest.TestCase):
         sleep = Mock()
         p.fetch_rss(p.RSS_URL, opener, sleep)
         sleep.assert_called_once_with(12)
+
+    def test_rate_limit_does_not_switch_hosts(self):
+        opener = Mock(side_effect=[self.http(429, 12), self.http(429, 12), io.BytesIO(RSS)])
+        p.fetch_rss(p.RSS_URL, opener, Mock())
+        self.assertEqual([c.args[0].full_url for c in opener.call_args_list], [p.RSS_URL] * 3)
 
     def test_429_long_retry_after_fails_without_early_retry(self):
         opener = Mock(side_effect=self.http(429, 120))
