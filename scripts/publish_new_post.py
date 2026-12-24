@@ -25,6 +25,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RSS_URL = "https://jcview.com/rss"
+TISTORY_HOST = "my-view-5452.tistory.com"
+FALLBACK_RSS_URL = f"https://{TISTORY_HOST}/rss"
 EXPECTED_USERNAME = "nue_day.note"
 STATE_FILE = "state/last_published.txt"
 JOURNAL_FILE = "state/publish_history.json"
@@ -55,7 +57,7 @@ class Post:
 def canonical_url(value):
     try:
         u = urllib.parse.urlsplit(html.unescape(value.strip()))
-        if (u.scheme not in {"https", "http"} or u.hostname not in {"jcview.com", "www.jcview.com"}
+        if (u.scheme not in {"https", "http"} or u.hostname not in {"jcview.com", "www.jcview.com", TISTORY_HOST}
                 or u.username or u.password or u.port not in {None, 80, 443} or not u.path.strip("/")):
             raise ValueError()
         path = urllib.parse.quote(urllib.parse.unquote(u.path.rstrip("/")), safe="/-._~")
@@ -144,16 +146,18 @@ def retry_after(headers, now=None):
 
 def fetch_rss(url, opener=urllib.request.urlopen, sleep=time.sleep):
     print(f"[RSS_CHECK] RSS 확인 중: {url}", flush=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/rss+xml, application/xml, text/xml"})
+    current_url = url
     for attempt in range(1, RSS_ATTEMPTS + 1):
+        request = urllib.request.Request(current_url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/rss+xml, application/xml, text/xml"})
         delay = min(MAX_BACKOFF, 2 ** attempt)
+        may_switch = False
         try:
             with opener(request, timeout=RSS_TIMEOUT) as response:
                 raw = response.read(MAX_RSS_BYTES + 1)
             if len(raw) > MAX_RSS_BYTES:
                 raise PublishError("[RSS_READ_ERROR] RSS 크기 제한 초과")
             posts = parse_rss(raw)
-            print(f"[RSS_OK] RSS 연결 및 파싱 성공: {len(posts)}개", flush=True)
+            print(f"[RSS_OK] RSS 연결 및 파싱 성공: {len(posts)}개 ({current_url})", flush=True)
             return posts
         except urllib.error.HTTPError as exc:
             status = exc.code
@@ -163,11 +167,17 @@ def fetch_rss(url, opener=urllib.request.urlopen, sleep=time.sleep):
             exc.close()
             if requested is not None and status in {429, 503}:
                 delay = max(delay, requested)
+            # Never bypass a rate limit or a server-requested wait.
+            may_switch = temporary and status != 429 and requested is None
         except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
             kind, temporary = network_kind(exc)
+            may_switch = temporary
         print(f"[RSS_ATTEMPT_FAILED] {attempt}/{RSS_ATTEMPTS} {kind}", flush=True)
         if not temporary or attempt == RSS_ATTEMPTS or delay > MAX_BACKOFF:
             raise PublishError(f"[RSS_FETCH_FAILED] {kind}; attempt={attempt}") from None
+        if may_switch and attempt >= 2 and current_url == RSS_URL:
+            current_url = FALLBACK_RSS_URL
+            print(f"[RSS_FALLBACK] 검증된 동일 티스토리 원본 RSS로 전환: {current_url}", flush=True)
         print(f"[RSS_RETRY] {delay}초 후 재시도", flush=True)
         sleep(delay)
     raise AssertionError("unreachable")
