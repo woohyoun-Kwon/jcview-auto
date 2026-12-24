@@ -5,6 +5,15 @@ on:
     # 매시간 17분: GitHub 정각 혼잡을 피함 (UTC/KST 모두 동일한 분)
     - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      rss_source:
+        description: 'Dry-run RSS source (auto or verified Tistory origin)'
+        type: choice
+        required: true
+        default: auto
+        options:
+          - auto
+          - origin
 
 permissions:
   contents: read
@@ -34,7 +43,7 @@ jobs:
       - name: 수동 검증 (dry-run)
         if: github.event_name == 'workflow_dispatch' || github.run_attempt != '1'
         env:
-          RSS_URL: "https://jcview.com/rss"
+          RSS_URL: ${{ inputs.rss_source == 'origin' && 'https://my-view-5452.tistory.com/rss' || 'https://jcview.com/rss' }}
         run: python scripts/publish_new_post.py --dry-run
       - name: 예약 RSS 확인 및 발행
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
