@@ -85,8 +85,9 @@
     },
     "https://jcview.com/65": {
       "link": "https://jcview.com/entry/HP-%EC%98%A4%EB%A9%98-16-RTX-5060-7%EA%B0%9C%EC%9B%94-%EC%82%AC%EC%9A%A9-%ED%9B%84%EA%B8%B0%EF%BD%9CAI%C2%B7%EC%98%81%EC%83%81-%ED%8E%B8%EC%A7%91%EC%9A%A9%EC%9C%BC%EB%A1%9C-%EC%8D%A8%EB%B3%B4%EB%8B%88",
+      "main_container": "17923082268556231",
       "number": 65,
-      "status": "reserved",
+      "status": "main_ready",
       "timestamp": 1798455605,
       "title": "HP 오멘 16 RTX 5060 7개월 사용 후기｜AI·영상 편집용으로 써보니"
     }
